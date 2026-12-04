@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>현장 자재 조치문장 자동생성기</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --sub: #64748b;
+      --border: #cbd5e1;
+      --success: #16a34a;
+      --badge-sub: #e0e7ff;
+      --badge-sub-text: #3730a3;
+      --badge-con: #dcfce7;
+      --badge-con-text: #166534;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 36px; }
+    .container { max-width: 500px; margin: 0 auto; padding: 12px; }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 16px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    header .sub-cnt { font-size: 11px; opacity: 0.85; font-weight: 400; margin-left: 6px; }
+    .reset-btn {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.4);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .step-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 스캐너 및 검색 영역 */
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; display: none; margin-bottom: 10px; }
+    .scan-controls { position: relative; display: flex; gap: 6px; }
+    input[type="text"] {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--primary); }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:active { background: var(--primary-dark); }
+    .btn-outline { background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe; }
+    .btn-copy {
+      background: var(--success);
+      color: #fff;
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      margin-top: 10px;
+    }
+    .btn-copy:active { opacity: 0.9; }
+
+    /* 실시간 검색 드롭다운 */
+    .search-results {
+      max-height: 210px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 6px;
+      background: #fff;
+      display: none;
+    }
+    .search-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover, .search-item:active { background: #eff6ff; }
+    .search-item-title { font-weight: 700; color: var(--text); }
+    .search-item-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+    /* 자재 정보 배지 */
+    .material-box {
+      background: #f8fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .material-box.active { background: #eff6ff; border-color: var(--primary); }
+    .mat-name { font-weight: 700; font-size: 15px; word-break: keep-all; }
+    .mat-meta { font-size: 12px; color: var(--sub); margin-top: 3px; line-height: 1.4; }
+    .type-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 4px;
+    }
+    .type-sub { background: var(--badge-sub); color: var(--badge-sub-text); }
+    .type-con { background: var(--badge-con); color: var(--badge-con-text); }
+    .qty-box { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .qty-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+
+    /* 카테고리 탭 & 칩(버튼) 선택 영역 */
+    .cat-tabs {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      scrollbar-width: none;
+    }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #f1f5f9;
+      color: var(--sub);
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .cat-tab.active {
+      background: #dbeafe;
+      color: var(--primary-dark);
+      border-color: #93c5fd;
+    }
+
+    .group-label { font-size: 12px; font-weight: 700; color: var(--sub); margin: 12px 0 6px; }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      padding: 9px 13px;
+      border-radius: 20px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.selected {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* 문장 스타일 토글 */
+    .style-toggle {
+      display: flex;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .style-opt {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--sub);
+    }
+    .style-opt.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    /* 결과 문장 영역 */
+    textarea.result-box {
+      width: 100%;
+      height: 104px;
+      border: 2px solid var(--primary);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.55;
+      resize: none;
+      background: #f8fafc;
+      color: var(--text);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 24px;
+      font-size: 13px;
+      font-weight: 600;
+      display: none;
+      z-index: 999;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>📦 조치문장 자동생성기 <span class="sub-cnt" id="dbCountBadge"></span></h1>
+    <button type="button" class="reset-btn" onclick="resetAll()">초기화</button>
+  </header>
+
+  <!-- STEP 1: 바코드 스캔 및 실시간 품명/코드 검색 -->
+  <div class="card">
+    <div class="step-title">
+      <span>STEP 1. 바코드 스캔 / 품명·코드 검색</span>
+      <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="toggleScanner()">📷 카메라 스캔</button>
+    </div>
+
+    <div id="reader"></div>
+
+    <div class="scan-controls">
+      <input type="text" id="barcodeInput" placeholder="바코드 스캔 또는 품명/품목코드 검색 (예: 프로젝터, NXP, 850)" oninput="onSearchInput()" onkeyup="if(event.key==='Enter') lookupMaterial()" />
+      <button type="button" class="btn btn-primary" onclick="lookupMaterial()">조회</button>
+    </div>
+
+    <div id="searchResults" class="search-results"></div>
+
+    <!-- 인식된 자재 정보 -->
+    <div id="materialCard" class="material-box">
+      <div>
+        <div id="matName" class="mat-name">자재를 스캔하거나 검색하세요</div>
+        <div id="matMeta" class="mat-meta">바코드: - | 품목코드: -</div>
+      </div>
+      <div class="qty-box">
+        <button type="button" class="qty-btn" onclick="changeQty(-1)">-</button>
+        <span id="qtyVal" style="font-weight:700; min-width:20px; text-align:center;">1</span>
+        <button type="button" class="qty-btn" onclick="changeQty(1)">+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2: 카테고리별 버튼 선택 -->
+  <div class="card">
+    <div class="step-title">
+      <span>STEP 2. 목적 · 증상 · 해결방법</span>
+    </div>
+
+    <!-- 분류 수동 전환 탭 -->
+    <div id="catTabs" class="cat-tabs"></div>
+
+    <div class="group-label">① 사용 목적</div>
+    <div id="purposeChips" class="chip-group"></div>
+
+    <div class="group-label">② 발생 증상</div>
+    <div id="symptomChips" class="chip-group"></div>
+
+    <div class="group-label">③ 해결 방법</div>
+    <div id="actionChips" class="chip-group"></div>
+  </div>
+
+  <!-- STEP 3: 문장 자동 생성 및 복사 -->
+  <div class="card">
+    <div class="step-title">
+      <span>STEP 3. 자동 생성 조치 문장</span>
+      <div class="style-toggle">
+        <span id="styleReport" class="style-opt active" onclick="setSentenceStyle('report')">보고체</span>
+        <span id="styleNatural" class="style-opt" onclick="setSentenceStyle('natural')">서술형</span>
+      </div>
+    </div>
+    <textarea id="resultSentence" class="result-box" placeholder="자재와 항목을 선택하면 표준 조치 문장이 자동으로 완성됩니다."></textarea>
+
+    <button type="button" class="btn btn-copy" onclick="copySentence()">📋 조치 문장 복사하기</button>
+  </div>
+</div>
+
+<div id="toast" class="toast">복사되었습니다!</div>
+
+<script>
+  // 엑셀 재고현황(376건) 기반 자재 마스터 데이터
+  // b: 바코드번호, c: 품목코드, n: 품명, s: 규격, t: 자재유형, k: 카테고리
+  const INVENTORY_DB = [{"b":"2E02020102","c":"E02020102","n":"간이 컨트롤러","s":"스윙플레이트용(V,T/V 겸용)","t":"기타","k":"PLATE_MOTION"},{"b":"2M10C10060","c":"M10C10060","n":"[기타자재] 하드 복사기","s":"KW-DW-121HST","t":"기타","k":"PC_MAIN"},{"b":"1A0000117304762","c":"A00001173","n":"SPC(한손형)","s":"모션플레이트용","t":"대체","k":"PLATE_MOTION"},{"b":"1A0000117401201","c":"A00001174","n":"SPC_SUB(양손형)","s":"모션플레이트용","t":"대체","k":"PLATE_MOTION"},{"b":"1A0000119701901","c":"A00001197","n":"Rotator 회수기용 컨트롤러 (우타/좌타 혼용)","s":"로테이터 회수기용 컨트롤러 (우/좌타)","t":"대체","k":"TEEUP_BALL"},{"b":"1A0100510900016","c":"A01005109","n":"Sony VPL-PHZ60 프로젝터","s":"WUXGA 6,000lm_Laser(1.2:1)","t":"대체","k":"PROJECTOR"},{"b":"1A0100510900018","c":"A01005109","n":"Sony VPL-PHZ60 프로젝터","s":"WUXGA 6,000lm_Laser(1.2:1)","t":"대체","k":"PROJECTOR"},{"b":"1E0000111807930","c":"E00001118","n":"[TWOVISION]조명 컨트롤러","s":"NV용","t":"대체","k":"SENSOR_CAM"},{"b":"1E0100310600035","c":"E01003106","n":"IOT 컨트롤러_메인중계기","s":"DY-301M","t":"대체","k":"KIOSK_IOT"},{"b":"1E0100312100027","c":"E01003121","n":"IOT 카드결제기","s":"KSR-02","t":"대체","k":"KIOSK_IOT"},{"b":"1E0100406104440","c":"E01004061","n":"New 오토티업기부®","s":"티업기+티업가이드+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"1E0100406200196","c":"E01004062","n":"New 오토티업기부(L)","s":"티업기+티업가이드+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"1E0100406308423","c":"E01004063","n":"신형오토티업컨트롤러(R)","s":"오른손형","t":"대체","k":"TEEUP_BALL"},{"b":"1E0100417801853","c":"E01004178","n":"신형오토티업컨트롤러(R)_개선","s":"신형오토티업컨트롤러 (R)_21년 개선사양","t":"대체","k":"TEEUP_BALL"},{"b":"1E0202010700039","c":"E02020107","n":"듀얼플레이트SPC_좌타서브용","s":"양손형 듀얼플레이트 컨트롤러 좌타서브용","t":"대체","k":"PLATE_MOTION"},{"b":"1E0202010801869","c":"E02020108","n":"듀얼플레이트SPC_우타용 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"대체","k":"PLATE_MOTION"},{"b":"1E0202010900328","c":"E02020109","n":"듀얼플레이트SPC_양타용 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"대체","k":"PLATE_MOTION"},{"b":"1E2500213500003","c":"E25002135","n":"SSD(250GB)","s":"18년형 MX500","t":"대체","k":"PC_MAIN"},{"b":"1E2500215200203","c":"E25002152","n":"SSD(500GB)","s":"Micron MX500","t":"대체","k":"PC_MAIN"},{"b":"1E2500306100024","c":"E25003061","n":"터치모니터(BEMAX)","s":"GDR 터치모니터","t":"대체","k":"KIOSK_IOT"},{"b":"1M0230011400002","c":"M02300114","n":"[TWOVISION]GS본체 (M/B MB07)","s":"GS본체(M/B MB07)","t":"대체","k":"PC_MAIN"},{"b":"1M1372000900049","c":"M13720009","n":"비젼SPC_상판PCB ass'y (2차개선품)","s":"가변저항TYPE","t":"대체","k":"PLATE_MOTION"},{"b":"1M1372000900135","c":"M13720009","n":"비젼SPC_상판PCB ass'y (2차개선품)","s":"가변저항TYPE","t":"대체","k":"PLATE_MOTION"},{"b":"1M13A0003000011","c":"M13A00030","n":"통합지그기(경량화)","s":"통합지그기","t":"대체","k":"SENSOR_CAM"},{"b":"1M20D1001001135","c":"M20D10010","n":"GDR 오토티업_일체형","s":"GDR 오토티업_일체형","t":"대체","k":"TEEUP_BALL"},{"b":"1S0300132900008","c":"S03001329","n":"SONY VPL-PHZ61 프로젝터","s":"SONY VPL-PHZ61 프로젝터","t":"대체","k":"PROJECTOR"},{"b":"1S0300141000048","c":"S03001410","n":"[개선상품]무선 IOT_메인중계기","s":"[개선상품]무선 IOT_메인중계기","t":"대체","k":"KIOSK_IOT"},{"b":"1S0300142000024","c":"S03001420","n":"NX_프로젝터 SONYVPL-FHZ85","s":"NX_프로젝터 SONYVPL-FHZ85","t":"대체","k":"PROJECTOR"},{"b":"1S0300151000013","c":"S03001510","n":"NX_프로젝터 SONY VPL-PHZ61(단초점)","s":"NX_프로젝터 SONY VPL-PHZ61(단초점)","t":"대체","k":"PROJECTOR"},{"b":"1S0300151200105","c":"S03001512","n":"NX_32\" 터치모니터","s":"NX_32\" 터치모니터","t":"대체","k":"KIOSK_IOT"},{"b":"1S0300152100048","c":"S03001521","n":"NX_카드리더기","s":"NX_카드리더기","t":"대체","k":"KIOSK_IOT"},{"b":"1S0300152600032","c":"S03001526","n":"NX_본체 ASS'Y(한손형)","s":"NX_본체 ASS'Y(한손형)","t":"대체","k":"PC_MAIN"},{"b":"1S0300153400095","c":"S03001534","n":"NX_SSD 마이크론 2TB","s":"NX_SSD 마이크론 2TB","t":"대체","k":"PC_MAIN"},{"b":"1S0300153400227","c":"S03001534","n":"NX_SSD 마이크론 2TB","s":"NX_SSD 마이크론 2TB","t":"대체","k":"PC_MAIN"},{"b":"1S0300153500068","c":"S03001535","n":"NX_ADVANTECH MB08","s":"NX_ADVANTECH MB08","t":"대체","k":"PC_MAIN"},{"b":"1S0300159500001","c":"S03001595","n":"GDR 오토티업_티업부(T1센서용)","s":"GDR 오토티업_티업부(T1센서용)","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300160800029","c":"S03001608","n":"FOTI FP-G4K880","s":"FOTI FP-G4K880","t":"대체","k":"PROJECTOR"},{"b":"1S0300160900007","c":"S03001609","n":"FOTI FP-GV770","s":"FOTI FP-GV770","t":"대체","k":"PROJECTOR"},{"b":"1S0300163300093","c":"S03001633","n":"비전리뉴얼 조명 ASS'Y","s":"비전리뉴얼 조명 ASS'Y","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300168300003","c":"S03001683","n":"비전리뉴얼 SSD(1TB)","s":"비전리뉴얼 SSD(1TB)","t":"대체","k":"PC_MAIN"},{"b":"1S0300168600006","c":"S03001686","n":"AS용 비전리뉴얼 PC(한손형)","s":"AS용 비전리뉴얼 PC(한손형)","t":"대체","k":"PC_MAIN"},{"b":"1S0300168700014","c":"S03001687","n":"AS용 비전리뉴얼 PC(양손형)","s":"AS용 비전리뉴얼 PC(양손형)","t":"대체","k":"PC_MAIN"},{"b":"1S0300169500108","c":"S03001695","n":"NX_SSD 삼성 990 PRO 2TB","s":"NX_SSD 삼성 990 PRO 2TB","t":"대체","k":"PC_MAIN"},{"b":"1S0300170200007","c":"S03001702","n":"프로젝터 / SONY VPL-FHZ85(1.2:1렌즈)","s":"프로젝터 / SONY VPL-FHZ85(1.2:1렌즈)","t":"대체","k":"PROJECTOR"},{"b":"1S0300170300023","c":"S03001703","n":"NX_RTX4070TI SUPER 16G","s":"NX_RTX4070TI SUPER 16G","t":"대체","k":"PC_MAIN"},{"b":"1S0300184900057","c":"S03001849","n":"디지털 사이니지_벽부형(수신부 변경)","s":"디지털 사이니지_벽부형(수신부 변경)","t":"대체","k":"KIOSK_IOT"},{"b":"1S0300196200006","c":"S03001962","n":"비전리뉴얼 키패드_AS순환자재","s":"비전리뉴얼 키패드_AS순환자재","t":"대체","k":"KIOSK_IOT"},{"b":"1S0300196400045","c":"S03001964","n":"NX_RTX5070 12G","s":"NX_RTX5070 12G","t":"대체","k":"PC_MAIN"},{"b":"1S0300201400099","c":"S03002014","n":"NX_ADVANTECH MB08 REV","s":"NX_ADVANTECH MB08 REV","t":"대체","k":"PC_MAIN"},{"b":"1S0300201700076","c":"S03002017","n":"NXP 캘리브레이션 지그","s":"NXP_지그","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300201800071","c":"S03002018","n":"RX 얼라이먼트 지그","s":"RX 얼라이먼트 지그","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300201900071","c":"S03002019","n":"RX 설치 지그","s":"RX 설치 지그","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300208400129","c":"S03002084","n":"NXP_AP 보드(임베디드PC) R","s":"NXP_AP 보드(임베디드PC) R","t":"대체","k":"PC_MAIN"},{"b":"1S0300213700112","c":"S03002137","n":"NXP_SIDE조명 컨트롤러 본체","s":"NXP_SIDE조명 컨트롤러 본체","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300214200009","c":"S03002142","n":"NXP_TOP조명 컨트롤러 본체","s":"NXP_TOP조명 컨트롤러 본체","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300215300019","c":"S03002153","n":"NXP_스핀센서 카메라 본체","s":"NXP_스핀센서 카메라 본체","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300219400003","c":"S03002194","n":"NXP_조명LED_RT","s":"NXP_조명LED_RT","t":"대체","k":"SENSOR_CAM"},{"b":"1S0300221800003","c":"S03002218","n":"NXP_시네마 프로젝터 본체 단품","s":"NXP_시네마 프로젝터 본체 단품","t":"대체","k":"PROJECTOR"},{"b":"1S0300221900014","c":"S03002219","n":"NXP_GZ985 프로젝터 본체 단품","s":"NXP_GZ985 프로젝터 본체 단품","t":"대체","k":"PROJECTOR"},{"b":"1S0300226200118","c":"S03002262","n":"NXP_오토티업PRO 단품 R","s":"NXP_오토티업PRO 단품 R","t":"대체","k":"TEEUP_BALL"},{"b":"1S0300226300011","c":"S03002263","n":"NXP_오토티업PRO 단품 L","s":"NXP_오토티업PRO 단품 L","t":"대체","k":"TEEUP_BALL"},{"b":"1S0300229200060","c":"S03002292","n":"NXP_AP 보드(임베디드PC) L","s":"NXP_AP 보드(임베디드PC) L","t":"대체","k":"PC_MAIN"},{"b":"1S0300233100026","c":"S03002331","n":"NXP_그래픽카드","s":"NXP_그래픽카드","t":"대체","k":"PC_MAIN"},{"b":"3A0000117500173","c":"A00001175","n":"체중이동센서 컨트롤러","s":"모션플레이트 체중이동센서용","t":"대체","k":"SENSOR_CAM"},{"b":"3A0000117601886","c":"A00001176","n":"Rotator 회수기","s":"회수기","t":"대체","k":"TEEUP_BALL"},{"b":"3A0000118000002","c":"A00001180","n":"체중이동센서(좌)","s":"모션플레이트 체중이동센서용","t":"대체","k":"SENSOR_CAM"},{"b":"3A0000118000212","c":"A00001180","n":"체중이동센서(좌)","s":"모션플레이트 체중이동센서용","t":"대체","k":"SENSOR_CAM"},{"b":"3A0000118100015","c":"A00001181","n":"체중이동센서(우)","s":"모션플레이트 체중이동센서용","t":"대체","k":"SENSOR_CAM"},{"b":"3A0000118100292","c":"A00001181","n":"체중이동센서(우)","s":"모션플레이트 체중이동센서용","t":"대체","k":"SENSOR_CAM"},{"b":"3A0000119000408","c":"A00001190","n":"사이니지 터치모니터","s":"디지털 사이니지","t":"대체","k":"KIOSK_IOT"},{"b":"3A0000119400122","c":"A00001194","n":"SPC(양손형)","s":"모션플레이트용","t":"대체","k":"PLATE_MOTION"},{"b":"3A0000119600145","c":"A00001196","n":"Rotator 회수기 (좌타)","s":"로테이터 회수기 (좌타)","t":"대체","k":"TEEUP_BALL"},{"b":"3A0100314900001","c":"A01003149","n":"GDR 나스모 카메라 (USB 2.0)","s":"나스모 카메라 (BFS-U3-04S2C-CS)","t":"대체","k":"SENSOR_CAM"},{"b":"3A2500215700051","c":"A25002157","n":"메인보드 (에즈락 IMB-1710)","s":"메인보드 (에즈락 IMB-1710)","t":"대체","k":"PC_MAIN"},{"b":"3A2500311003962","c":"A25003110","n":"Vision ECO센서 카메라_Sony","s":"400fps/IR(740mm)_Sony","t":"대체","k":"SENSOR_CAM"},{"b":"3E0000112401308","c":"E00001124","n":"[TWOVISION] RS조명 Ass'y - IR","s":"IR LED 512EA","t":"대체","k":"SENSOR_CAM"},{"b":"3E0000112402971","c":"E00001124","n":"[TWOVISION] RS조명 Ass'y - IR","s":"IR LED 512EA","t":"대체","k":"SENSOR_CAM"},{"b":"3E0000113200967","c":"E00001132","n":"[TWOVISION] RT조명 Ass'y - IR(740nm)","s":"T/V LED RT - IR(740nm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E0100306500343","c":"E01003065","n":"GSsystem본체(V)","s":"현사양","t":"대체","k":"PC_MAIN"},{"b":"3E0100309500359","c":"E01003095","n":"GSsystem 본체(V_신규)","s":"SSD, RAM(8GB)","t":"대체","k":"PC_MAIN"},{"b":"3E0100309500371","c":"E01003095","n":"GSsystem 본체(V_신규)","s":"SSD, RAM(8GB)","t":"대체","k":"PC_MAIN"},{"b":"3E0100310200007","c":"E01003102","n":"[TWOVISION] 본체 Ass'y (양손형)","s":"TWOVISION 양손형","t":"대체","k":"PC_MAIN"},{"b":"3E0100310700749","c":"E01003107","n":"IOT 컨트롤러_룸중계기","s":"DY-301C","t":"대체","k":"KIOSK_IOT"},{"b":"3E0100310700894","c":"E01003107","n":"IOT 컨트롤러_룸중계기","s":"DY-301C","t":"대체","k":"KIOSK_IOT"},{"b":"3E0100406303566","c":"E01004063","n":"신형오토티업컨트롤러(R)","s":"오른손형","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100406400066","c":"E01004064","n":"신형오토티업컨트롤러(L)","s":"왼손형","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100406400314","c":"E01004064","n":"신형오토티업컨트롤러(L)","s":"왼손형","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100413302972","c":"E01004133","n":"신형 오토티업 회수기(R)","s":"직결 Type","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100413307931","c":"E01004133","n":"신형 오토티업 회수기(R)","s":"직결 Type","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100413400517","c":"E01004134","n":"신형 오토티업 회수기(L)","s":"직결 Type","t":"대체","k":"TEEUP_BALL"},{"b":"3E0100502500018","c":"E01005025","n":"프로젝터CP-K1155","s":"CP-K1155(5000Ansi)","t":"대체","k":"PROJECTOR"},{"b":"3E0100504900012","c":"E01005049","n":"프로젝터CP-F500(옵션렌즈)","s":"FHD옵션렌즈","t":"대체","k":"PROJECTOR"},{"b":"3E0100507300012","c":"E01005073","n":"프로젝터 CP-CW302WN(퍼펙트 핏)","s":"WUXGA 3100Lumen","t":"대체","k":"PROJECTOR"},{"b":"3E0100507500012","c":"E01005075","n":"프로젝터 CP-F650","s":"WUXGA 6000Lumen","t":"대체","k":"PROJECTOR"},{"b":"3E0200502405691","c":"E02005024","n":"T2센서모듈","s":"T2센서모듈","t":"대체","k":"SENSOR_CAM"},{"b":"3E0201702400684","c":"E02017024","n":"TWOVISION 키패드","s":"키패드_Twovision용","t":"대체","k":"KIOSK_IOT"},{"b":"3E0201802403286","c":"E02018024","n":"비젼스윙플레이트컨트롤러(SPC)","s":"비전용","t":"대체","k":"PLATE_MOTION"},{"b":"3E0201802403447","c":"E02018024","n":"비젼스윙플레이트컨트롤러(SPC)","s":"비전용","t":"대체","k":"PLATE_MOTION"},{"b":"3E0202010301341","c":"E02020103","n":"듀얼플레이트SPC","s":"듀얼플레이트 스윙플레이트컨트롤러","t":"대체","k":"PLATE_MOTION"},{"b":"3E0202010402029","c":"E02020104","n":"비젼스윙플레이트컨트롤러(SPC/구형)","s":"비전 옵션용","t":"대체","k":"PLATE_MOTION"},{"b":"3E0202010600204","c":"E02020106","n":"듀얼플레이트SPC_좌타메인용","s":"양손형 듀얼플레이트 컨트롤러 좌타메인용","t":"대체","k":"PLATE_MOTION"},{"b":"3E0202106101713","c":"E02021061","n":"오토티업컨트롤러(R)","s":"오토티업 (오른손형)","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202106200607","c":"E02021062","n":"오토티업부R","s":"오토티업 (오른손형)","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202106307640","c":"E02021063","n":"볼회수부R","s":"회수기+누드레일+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202106600052","c":"E02021066","n":"오토티업부L","s":"오토티업 (왼손형)","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202106700027","c":"E02021067","n":"볼회수부L","s":"회수기+누드레일+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202106900071","c":"E02021069","n":"오토티업컨트롤러(L)","s":"오토티업 (왼손형)","t":"대체","k":"TEEUP_BALL"},{"b":"3E0202500600576","c":"E02025006","n":"조명 Ass'y 단품","s":"단품용(1EA)","t":"대체","k":"SENSOR_CAM"},{"b":"3E0202500617342","c":"E02025006","n":"조명 Ass'y 단품","s":"단품용(1EA)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2001600400165","c":"E20016004","n":"비전센서컨트롤박스본체-양손형","s":"본체(전원)-양손형","t":"대체","k":"SENSOR_CAM"},{"b":"3E2001600504002","c":"E20016005","n":"비전센서컨트롤박스본체-한손형","s":"본체(전원)-한손형","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300113901247","c":"E23001139","n":"[TWOVISION]23\"터치모니터","s":"LG23LT","t":"대체","k":"KIOSK_IOT"},{"b":"3E2300114300008","c":"E23001143","n":"[TWOVISION]GS본체 (M/B 981)","s":"GS본체(M/B 981)","t":"대체","k":"PC_MAIN"},{"b":"3E2300115401011","c":"E23001154","n":"[TWOVISION]23.6인치 터치모니터","s":"M24EM","t":"대체","k":"KIOSK_IOT"},{"b":"3E2300119805269","c":"E23001198","n":"T/V ECO센서 RT카메라","s":"400fps/IR(740mm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300119905021","c":"E23001199","n":"T/V ECO센서 RS카메라","s":"400fps/IR(850mm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300124503965","c":"E23001245","n":"[TWOVISION]23.6' 터치모니터(정전식)","s":"M24EM02(정전식)","t":"대체","k":"KIOSK_IOT"},{"b":"3E2300125602451","c":"E23001256","n":"Vision ECO센서카메라","s":"400fps/IR(740mm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300127000092","c":"E23001270","n":"T/V ECO센서 RT카메라_Sony","s":"400fps/IR(740mm)_소니","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300127007260","c":"E23001270","n":"T/V ECO센서 RT카메라_Sony","s":"400fps/IR(740mm)_소니","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300127100092","c":"E23001271","n":"T/V ECO센서 RS카메라_Sony","s":"400fps/IR(850mm)_소니","t":"대체","k":"SENSOR_CAM"},{"b":"3E2300127110193","c":"E23001271","n":"T/V ECO센서 RS카메라_Sony","s":"400fps/IR(850mm)_소니","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500100100064","c":"E25001001","n":"GSsystem본체(R형)","s":"R형 사양","t":"대체","k":"PC_MAIN"},{"b":"3E2500211500416","c":"E25002115","n":"캡쳐 카드(Bemax)","s":"Bemax","t":"대체","k":"PC_MAIN"},{"b":"3E2500212302178","c":"E25002123","n":"VGA GTX 1050 - 2G","s":"GTX 1050 - 2G","t":"대체","k":"PC_MAIN"},{"b":"3E2500212400514","c":"E25002124","n":"SSD(525GB)","s":"MX300","t":"대체","k":"PC_MAIN"},{"b":"3E2500212700128","c":"E25002127","n":"SSD(275GB)","s":"마이크론 MX300 275GB SSD","t":"대체","k":"PC_MAIN"},{"b":"3E2500213501153","c":"E25002135","n":"SSD(250GB)","s":"18년형 MX500","t":"대체","k":"PC_MAIN"},{"b":"3E2500214500629","c":"E25002145","n":"VGA GTX 1650","s":"GTX 1650 4G","t":"대체","k":"PC_MAIN"},{"b":"3E2500214725463","c":"E25002147","n":"VGA 1050TI 4G(DUAL)","s":"VGA 1050TI 4G","t":"대체","k":"PC_MAIN"},{"b":"3E2500215200089","c":"E25002152","n":"SSD(500GB)","s":"Micron MX500","t":"대체","k":"PC_MAIN"},{"b":"3E2500215300115","c":"E25002153","n":"메인보드 (EBC-MB07)","s":"M/B EBC-MB07","t":"대체","k":"PC_MAIN"},{"b":"3E2500306300177","c":"E25003063","n":"T1센서카메라본체","s":"뷰웍스","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500307300692","c":"E25003073","n":"[TWOVISION] RT 카메라 Top2","s":"RT - Camera IR (740nm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500307300891","c":"E25003073","n":"[TWOVISION] RT 카메라 Top2","s":"RT - Camera IR (740nm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500307401009","c":"E25003074","n":"[TWOVISION] RS 카메라 Bottom2","s":"VQ-310G2 / 400fps / IR (850nm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500307401674","c":"E25003074","n":"[TWOVISION] RS 카메라 Bottom2","s":"VQ-310G2 / 400fps / IR (850nm)","t":"대체","k":"SENSOR_CAM"},{"b":"3E2500308200474","c":"E25003082","n":"터치모니터19(탑솔루션)","s":"탑솔루션 터치모니터 19\"","t":"대체","k":"KIOSK_IOT"},{"b":"3M0100309500005","c":"M01003095","n":"GSsystem 본체(V_특판용)","s":"SSD, RAM(8GB)","t":"대체","k":"PC_MAIN"},{"b":"3M0100406100591","c":"M01004061","n":"New 오토티업기부(R)_JST","s":"티업기+티업가이드+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"3M10D1015000598","c":"M10D10150","n":"볼회수부R(직결)","s":"회수기+누드레일+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"3M10D1016000031","c":"M10D10160","n":"볼회수부L(직결)","s":"회수기+누드레일+체결볼트","t":"대체","k":"TEEUP_BALL"},{"b":"3M20D1004000103","c":"M20D10040","n":"GDR 오토티업_티업부","s":"GDR 오토티업(AT-1)","t":"대체","k":"TEEUP_BALL"},{"b":"3M20D1005000323","c":"M20D10050","n":"GDR 오토티업_회전판부","s":"GDR 오토티업(AT-1)","t":"대체","k":"TEEUP_BALL"},{"b":"3M20D1005000334","c":"M20D10050","n":"GDR 오토티업_회전판부","s":"GDR 오토티업(AT-1)","t":"대체","k":"TEEUP_BALL"},{"b":"3M20D1100109483","c":"M20D11001","n":"키패드 Ass'y (AT-1)","s":"키패드 Ass'y (AT-1)","t":"대체","k":"KIOSK_IOT"},{"b":"3S0300031300027","c":"S03000313","n":"FOTI 레이저 프로젝터(FP-V6001)","s":"FOTI 레이저 프로젝터(FP-V6001)","t":"대체","k":"PROJECTOR"},{"b":"3S0300152100008","c":"S03001521","n":"NX_카드리더기","s":"NX_카드리더기","t":"대체","k":"KIOSK_IOT"},{"b":"3S0300153100581","c":"S03001531","n":"GDR 오토티업_일체형_T1전용","s":"GDR 오토티업_일체형_T1전용","t":"대체","k":"TEEUP_BALL"},{"b":"3S0300153201070","c":"S03001532","n":"NX_조명 컨트롤러 본체 단품","s":"NX_조명 컨트롤러 본체 단품","t":"대체","k":"SENSOR_CAM"},{"b":"3S0300153300288","c":"S03001533","n":"NX_RTX4070TI 12G","s":"NX_RTX4070TI 12G","t":"대체","k":"PC_MAIN"},{"b":"3S0300161200005","c":"S03001612","n":"NX 체중이동 센서_컨트롤러","s":"NX 체중이동 센서_컨트롤러","t":"대체","k":"SENSOR_CAM"},{"b":"3S0300169500343","c":"S03001695","n":"NX_SSD 삼성 990 PRO 2TB","s":"NX_SSD 삼성 990 PRO 2TB","t":"대체","k":"PC_MAIN"},{"b":"3S0300181100231","c":"S03001811","n":"GT-A_키패드","s":"GT-A_키패드","t":"대체","k":"KIOSK_IOT"},{"b":"3S0300201600147","c":"S03002016","n":"VGA 1050TI 4G(DUAL) 품목대체용","s":"품목대체용","t":"대체","k":"PC_MAIN"},{"b":"3S0300204800026","c":"S03002048","n":"GDR 일체형오토티업_GTA_Rev_R","s":"GDR 일체형오토티업_GTA_Rev_R","t":"대체","k":"TEEUP_BALL"},{"b":"1M13A00010","c":"M13A00010","n":"캘지그기","s":"캘지그기(VISION 용)","t":"소모","k":"SENSOR_CAM"},{"b":"2A00001172","c":"A00001172","n":"[TWOVISION] 키패드 실리콘","s":"Contact Silicon","t":"소모","k":"KIOSK_IOT"},{"b":"2A00001177","c":"A00001177","n":"통신케이블(3000mm)","s":"모션플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001178","c":"A00001178","n":"CAN 통신 외부 cable ASS`Y","s":"모션플레이트용(좌타용)","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001183","c":"A00001183","n":"체중이동센서 통신케이블(5000mm)","s":"모션플레이트 체중이동센서용","t":"소모","k":"SENSOR_CAM"},{"b":"2A00001184","c":"A00001184","n":"엑츄에이터 센터","s":"모션플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001186","c":"A00001186","n":"모터케이블 大(2500mm)","s":"모션플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001187","c":"A00001187","n":"모터케이블 中(1500mm)","s":"모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001188","c":"A00001188","n":"모터케이블 小(1000mm)","s":"모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001189","c":"A00001189","n":"레벨풋","s":"모션플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2A00001191","c":"A00001191","n":"사이니지 터치모니터 아답터","s":"디지털 사이니지","t":"소모","k":"KIOSK_IOT"},{"b":"2A01003151","c":"A01003151","n":"GDR 나스모 카메라 측면렌즈 (USB 2.0)","s":"나스모 측면렌즈 (CY-12728-IR)","t":"소모","k":"SENSOR_CAM"},{"b":"2A01003153","c":"A01003153","n":"GDR 나스모 카메라 측면케이블 7M (USB 2.0)","s":"나스모 측면케이블 (7M)","t":"소모","k":"SENSOR_CAM"},{"b":"2A01003161","c":"A01003161","n":"GDR 나스모 카메라 정면렌즈 (USB 2.0)_소형","s":"나스모 정면렌즈 (13FM22IR)","t":"소모","k":"SENSOR_CAM"},{"b":"2A20021014","c":"A20021014","n":"카드리더기(USB타입)","s":"카드리더기(USB타입)","t":"소모","k":"KIOSK_IOT"},{"b":"2A25001042","c":"A25001042","n":"Vision 무선키보드","s":"Vision 키오스크용","t":"소모","k":"KIOSK_IOT"},{"b":"2E00004025","c":"E00004025","n":"GDR 측면카메라_18년형(USB Type_케이스제외)","s":"USB TYPE","t":"소모","k":"SENSOR_CAM"},{"b":"2E00004026","c":"E00004026","n":"GDR 측면카메라케이스_18년형","s":"측면카메라케이스_18년형","t":"소모","k":"SENSOR_CAM"},{"b":"2E01003110","c":"E01003110","n":"IOT 메인통신케이블 (메인↔룸)","s":"IOT 메인통신케이블 (메인↔룸)","t":"소모","k":"KIOSK_IOT"},{"b":"2E01003111","c":"E01003111","n":"IOT PC 전원케이블","s":"IOT PC 전원케이블","t":"소모","k":"PC_MAIN"},{"b":"2E01003112","c":"E01003112","n":"IOT PC 접점케이블","s":"IOT PC 접점케이블","t":"소모","k":"PC_MAIN"},{"b":"2E01003113","c":"E01003113","n":"IOT PC 통신케이블","s":"IOT PC 통신케이블","t":"소모","k":"PC_MAIN"},{"b":"2E01003114","c":"E01003114","n":"IOT 에어컨 통신케이블","s":"IOT 에어컨 통신케이블","t":"소모","k":"KIOSK_IOT"},{"b":"2E01003115","c":"E01003115","n":"IOT 프로젝터 통신케이블 (프로젝터연결부)","s":"IOT 프로젝터 통신케이블 (씨리얼)","t":"소모","k":"PROJECTOR"},{"b":"2E01003116","c":"E01003116","n":"IOT 프로젝터 통신케이블 (중계기연결부)","s":"IOT 프로젝터 통신케이블 (실드)","t":"소모","k":"PROJECTOR"},{"b":"2E01003117","c":"E01003117","n":"IOT 전원제어케이블","s":"IOT 전원제어케이블","t":"소모","k":"KIOSK_IOT"},{"b":"2E01003119","c":"E01003119","n":"IOT 컨트롤러_메인중계기 아답터","s":"IOT 컨트롤러_메인중계기 아답터","t":"소모","k":"KIOSK_IOT"},{"b":"2E01003120","c":"E01003120","n":"IOT 컨트롤러_룸중계기 아답터","s":"IOT 컨트롤러_룸중계기 아답터","t":"소모","k":"KIOSK_IOT"},{"b":"2E01003122","c":"E01003122","n":"IOT 메인통신케이블 (메인↔키오스크)","s":"IOT 메인통신케이블 (메인↔키오스크)","t":"소모","k":"KIOSK_IOT"},{"b":"2E01004031","c":"E01004031","n":"호스커플링","s":"오토티업용","t":"소모","k":"TEEUP_BALL"},{"b":"2E01004032","c":"E01004032","n":"호스","s":"오토티업","t":"소모","k":"TEEUP_BALL"},{"b":"2E01004044","c":"E01004044","n":"스윙플레이트 모터","s":"비전용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004045","c":"E01004045","n":"스윙플레이트 감속기","s":"비전용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004046","c":"E01004046","n":"스윙플레이트 가변저항Ass'y","s":"비젼용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004069","c":"E01004069","n":"비전 SPC AD케이블","s":"AD케이블","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004073","c":"E01004073","n":"실린더 Ass'y(조은정밀)","s":"Vision S/P형","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004074","c":"E01004074","n":"십자링크","s":"Vision S/P형","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004076","c":"E01004076","n":"로드앤드블럭(조은정밀)","s":"Vision S/P형","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004077","c":"E01004077","n":"리드스크류ASS'Y(조은정밀)","s":"Vision S/P형","t":"소모","k":"TEEUP_BALL"},{"b":"2E01004080","c":"E01004080","n":"리미트 케이블","s":"Vision S/P형","t":"소모","k":"CABLE_POWER"},{"b":"2E01004094","c":"E01004094","n":"슬라이드 블럭(조은정밀)","s":"비교센서 Type","t":"소모","k":"SENSOR_CAM"},{"b":"2E01004122","c":"E01004122","n":"D/P 타석부 모터","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004123","c":"E01004123","n":"D/P 타석부 감속기","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004124","c":"E01004124","n":"D/P 히팅부 모터","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004125","c":"E01004125","n":"D/P 히팅부 감속기","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004138","c":"E01004138","n":"듀얼 SPC 모터케이블(M1)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004139","c":"E01004139","n":"듀얼 SPC 모터케이블(M2)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004140","c":"E01004140","n":"듀얼 SPC 모터케이블(M3)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004143","c":"E01004143","n":"듀얼 SPC 모터케이블(M6)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004144","c":"E01004144","n":"듀얼 SPC 비교센서 케이블 (1번)","s":"듀얼플레이트용","t":"소모","k":"SENSOR_CAM"},{"b":"2E01004145","c":"E01004145","n":"듀얼 SPC 비교센서 케이블 (2번)","s":"듀얼플레이트용","t":"소모","k":"SENSOR_CAM"},{"b":"2E01004148","c":"E01004148","n":"듀얼 슬라이드 블록","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004149","c":"E01004149","n":"듀얼 십자링크 Ass'y","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004152","c":"E01004152","n":"듀얼 SPC 모터케이블(M7)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004153","c":"E01004153","n":"듀얼 SPC 모터케이블(M8)","s":"듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004155","c":"E01004155","n":"듀얼 실린더+스크류 Ass'y (히팅부5번)","s":"듀얼플레이트용","t":"소모","k":"TEEUP_BALL"},{"b":"2E01004161","c":"E01004161","n":"듀얼 SPC 모터케이블_M3 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004162","c":"E01004162","n":"듀얼 SPC 모터케이블_M4 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004163","c":"E01004163","n":"듀얼 SPC 모터케이블_M5 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004164","c":"E01004164","n":"듀얼 SPC 모터케이블_M6 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004168","c":"E01004168","n":"가변저항 PCB - 타석부 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004169","c":"E01004169","n":"가변저항 PCB - 히팅부 (DUAL-2)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2E01004173","c":"E01004173","n":"수발광 원점센서 (DUAL-2)","s":"DUAL2 / 듀얼플레이트용","t":"소모","k":"SENSOR_CAM"},{"b":"2E02005025","c":"E02005025","n":"T2센서전원공급장치","s":"T2센서전원공급장치(DC ADAPTER)","t":"소모","k":"SENSOR_CAM"},{"b":"2E02005026","c":"E02005026","n":"T2센서LAN Cable","s":"1.5M","t":"소모","k":"SENSOR_CAM"},{"b":"2E02005039","c":"E02005039","n":"원점센서 감지바 sub","s":"볼트/너트 포함","t":"소모","k":"SENSOR_CAM"},{"b":"2E02017002","c":"E02017002","n":"키패드-Type1","s":"오토티업용","t":"소모","k":"TEEUP_BALL"},{"b":"2E02017013","c":"E02017013","n":"키패드-오토티업용(매립형)","s":"오토티업용","t":"소모","k":"TEEUP_BALL"},{"b":"2E02017022","c":"E02017022","n":"신형 퍼팅가이드 단품","s":"퍼팅가이드 본체 단품","t":"소모","k":"TEEUP_BALL"},{"b":"2E10017035","c":"E10017035","n":"카메라브라켓","s":"카메라브라켓(모듈카메라)","t":"소모","k":"SENSOR_CAM"},{"b":"2E10017037","c":"E10017037","n":"터치모니터 브라켓(BEMAX)","s":"GDR 터치 모니터 브라켓","t":"소모","k":"KIOSK_IOT"},{"b":"2E13017002","c":"E13017002","n":"Vision Range _T2 센서 햇빛 가리개","s":"Vision range_T2 Sun block Bracket","t":"소모","k":"SENSOR_CAM"},{"b":"2E20002017","c":"E20002017","n":"비교센서 PCB Ass'y","s":"Vision SP형_비교센서 Type","t":"소모","k":"SENSOR_CAM"},{"b":"2E20002020","c":"E20002020","n":"듀얼플레이트 비교센서 PCB(타석부)","s":"듀얼플레이트 비교센서 PCB","t":"소모","k":"SENSOR_CAM"},{"b":"2E20002024","c":"E20002024","n":"비교센서 도그","s":"비교센서 도그","t":"소모","k":"SENSOR_CAM"},{"b":"2E20002025","c":"E20002025","n":"듀얼플레이트 비교센서 PCB (히팅부)","s":"듀얼플레이트 비교센서 PCB","t":"소모","k":"SENSOR_CAM"},{"b":"2E20005007","c":"E20005007","n":"오토티업용볼공급스위치(신형)","s":"오토티업용","t":"소모","k":"TEEUP_BALL"},{"b":"2E20006002","c":"E20006002","n":"카메라아답터","s":"카메라아답터","t":"소모","k":"SENSOR_CAM"},{"b":"2E20006003","c":"E20006003","n":"카드리더기 아답터","s":"아답터(카드리더기)","t":"소모","k":"KIOSK_IOT"},{"b":"2E20018004","c":"E20018004","n":"HDMI to DVI 젠더","s":"NM-HG07","t":"소모","k":"CABLE_POWER"},{"b":"2E20018008","c":"E20018008","n":"DP to VGA 젠더","s":"GDR 양손형(좌측용)","t":"소모","k":"PC_MAIN"},{"b":"2E20018012","c":"E20018012","n":"나스모 ㄱ자 케이블(1.2m)","s":"18년형 GDR2","t":"소모","k":"SENSOR_CAM"},{"b":"2E20018016","c":"E20018016","n":"DVI to HDMI 케이블 (2M)","s":"DVI to HDMI 케이블 (2M)","t":"소모","k":"CABLE_POWER"},{"b":"2E20018017","c":"E20018017","n":"HDMI 케이블 (30M)","s":"30M","t":"소모","k":"CABLE_POWER"},{"b":"2E20021001","c":"E20021001","n":"카드리더기","s":"카드리더기(시리얼)","t":"소모","k":"KIOSK_IOT"},{"b":"2E20023021","c":"E20023021","n":"[TWOVISION] 조명케이블","s":"10/2M","t":"소모","k":"SENSOR_CAM"},{"b":"2E20023025","c":"E20023025","n":"RR/RT 전원케이블 젠더","s":"SW610 GENDER","t":"소모","k":"CABLE_POWER"},{"b":"2E23001009","c":"E23001009","n":"오디오케이블","s":"2-RCA,15000","t":"소모","k":"CABLE_POWER"},{"b":"2E23001068","c":"E23001068","n":"스탭모터케이블","s":"오토티업","t":"소모","k":"TEEUP_BALL"},{"b":"2E23001069","c":"E23001069","n":"DC모터케이블","s":"오토티업","t":"소모","k":"TEEUP_BALL"},{"b":"2E23001070","c":"E23001070","n":"통신케이블(R)","s":"오토티업","t":"소모","k":"TEEUP_BALL"},{"b":"2E23001071","c":"E23001071","n":"포토케이블","s":"오토티업","t":"소모","k":"TEEUP_BALL"},{"b":"2E23001090","c":"E23001090","n":"조명커버 통신케이블(10M)","s":"한손형(10M)","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001091","c":"E23001091","n":"조명커버 통신케이블(15M)","s":"양손형(15M)","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001100","c":"E23001100","n":"비전센서카메라케이블R-Rear","s":"비전 Camera Sensor  Cable R-Rear","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001101","c":"E23001101","n":"비전센서카메라케이블R-Top","s":"비전 Camera Sensor  Cable R-Top","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001102","c":"E23001102","n":"비전센서카메라케이블L-Rear","s":"비전 Camera Sensor  Cable R-Rear","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001103","c":"E23001103","n":"비전센서카메라케이블L-Top","s":"비전 Camera Sensor  Cable L-Top","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001110","c":"E23001110","n":"GDR_파워버튼","s":"GDR키오스크용","t":"소모","k":"KIOSK_IOT"},{"b":"2E23001138","c":"E23001138","n":"나스모카메라 Ass'y(USB)","s":"USB/60FPS","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001147","c":"E23001147","n":"[TWOVISION]RT 케이블_10M","s":"RT CAM 연결/10M","t":"소모","k":"CABLE_POWER"},{"b":"2E23001148","c":"E23001148","n":"[TWOVISION]RS 케이블_2M","s":"RS CAM 연결/2M","t":"소모","k":"CABLE_POWER"},{"b":"2E23001170","c":"E23001170","n":"[TWOVISION] USB 리피터 2.0","s":"10M_모니터 (T/V좌타)","t":"소모","k":"CABLE_POWER"},{"b":"2E23001181","c":"E23001181","n":"GDR2 전방카메라_18년형(USB Type)","s":"GDR2 전방카메라(USB Type)","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001200","c":"E23001200","n":"ECO센서 카메라렌즈","s":"ECO센서용 렌즈","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001201","c":"E23001201","n":"5.1ch 스피커","s":"브릿츠 BR-5100","t":"소모","k":"KIOSK_IOT"},{"b":"2E23001230","c":"E23001230","n":"USB 3.0 리피터 케이블 5m","s":"GDR 사이드카메라용","t":"소모","k":"SENSOR_CAM"},{"b":"2E23001234","c":"E23001234","n":"23.6\" 터치모니터 전원케이블","s":"T/V 23.6\" 터치모니터 전원케이블","t":"소모","k":"KIOSK_IOT"},{"b":"2E23001236","c":"E23001236","n":"리피터(PT-3H2)","s":"Kramer 리피터 PT-3H2 / Sony 프로젝터용","t":"소모","k":"PROJECTOR"},{"b":"2E23001237","c":"E23001237","n":"EDID 에뮬레이터","s":"EDID 에뮬레이터 / NEC 서브프로젝터용","t":"소모","k":"PROJECTOR"},{"b":"2E23001238","c":"E23001238","n":"LAN Cable 2M (펄스)","s":"펄스 랜케이블 2M","t":"소모","k":"CABLE_POWER"},{"b":"2E23001249","c":"E23001249","n":"HDMI 분배기","s":"HDMI 분배기","t":"소모","k":"CABLE_POWER"},{"b":"2E23001250","c":"E23001250","n":"HDMI케이블 (2M)","s":"HDMI케이블 (2M)_강원전자","t":"소모","k":"CABLE_POWER"},{"b":"2E23001251","c":"E23001251","n":"GDR+형 스피커","s":"GDR+형 스피커","t":"소모","k":"KIOSK_IOT"},{"b":"2E25002008","c":"E25002008","n":"PC파워","s":"AONE 600GW","t":"소모","k":"PC_MAIN"},{"b":"2E25002010","c":"E25002010","n":"시리얼카드","s":"Systembase 2port","t":"소모","k":"PC_MAIN"},{"b":"2E25002063","c":"E25002063","n":"CPU 쿨러","s":"쿨러마스터","t":"소모","k":"PC_MAIN"},{"b":"2E25002066","c":"E25002066","n":"캡쳐카드 케이블","s":"KWORD PC-134용","t":"소모","k":"PC_MAIN"},{"b":"2E25002125","c":"E25002125","n":"LAN카드(4포트)","s":"AOC-SGP-I4","t":"소모","k":"PC_MAIN"},{"b":"2E25002144","c":"E25002144","n":"SSD(256G)","s":"삼성 MZ-76P256GW 256GB","t":"소모","k":"PC_MAIN"},{"b":"2E25002156","c":"E25002156","n":"나스모카메라 연결 케이블 (1.8M)","s":"나스모카메라 케이블 (1.8M)","t":"소모","k":"SENSOR_CAM"},{"b":"2E25003003","c":"E25003003","n":"키보드(키스킨제외)","s":"키보드(키스킨제외)","t":"소모","k":"KIOSK_IOT"},{"b":"2E25003004","c":"E25003004","n":"마우스","s":"마우스(MS)","t":"소모","k":"KIOSK_IOT"},{"b":"2E25003005","c":"E25003005","n":"스피커","s":"스피커","t":"소모","k":"KIOSK_IOT"},{"b":"2E25003058","c":"E25003058","n":"터치모니터 아답터","s":"GDR용","t":"소모","k":"KIOSK_IOT"},{"b":"2E25003062","c":"E25003062","n":"T1센서카메라렌즈","s":"FS0308VM","t":"소모","k":"SENSOR_CAM"},{"b":"2E25003069","c":"E25003069","n":"[TWOVISION]전원스위치 GQ 16","s":"GQ 16","t":"소모","k":"KIOSK_IOT"},{"b":"2E25003070","c":"E25003070","n":"[TWOVISION]Fan 80mm 25T","s":"EVERCOOL 80mm 25T","t":"소모","k":"PC_MAIN"},{"b":"2E25003088","c":"E25003088","n":"터치모니터 아답터(23.6)","s":"T/V용 (성원)","t":"소모","k":"KIOSK_IOT"},{"b":"2E27003008","c":"E27003008","n":"비전센서 보호커버 단품","s":"RR","t":"소모","k":"SENSOR_CAM"},{"b":"2E27003009","c":"E27003009","n":"비전센서 보호커버 단품","s":"RT","t":"소모","k":"SENSOR_CAM"},{"b":"2E30005001","c":"E30005001","n":"타이밍벨트","s":"볼회수장치용","t":"소모","k":"TEEUP_BALL"},{"b":"2E30006001","c":"E30006001","n":"타이밍풀리","s":"모터","t":"소모","k":"TEEUP_BALL"},{"b":"2E30006002","c":"E30006002","n":"타이밍풀리","s":"스크류","t":"소모","k":"TEEUP_BALL"},{"b":"2E43007005","c":"E43007005","n":"New  오토티업기 스텝모터 케이블","s":"New 오토티업 티업기용","t":"소모","k":"TEEUP_BALL"},{"b":"2E43007064","c":"E43007064","n":"신형 오토티업기 스탭모터 케이블 (JST)","s":"신형 오토티업기용 (JST)","t":"소모","k":"TEEUP_BALL"},{"b":"2M01004165","c":"M01004165","n":"DUAL-2 리드스크류 ASS'Y 5번 (히팅부)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"TEEUP_BALL"},{"b":"2M01004166","c":"M01004166","n":"DUAL-2 리드스크류 ASS'Y 6번 (히팅부)","s":"DUAL-2 / 듀얼플레이트용","t":"소모","k":"TEEUP_BALL"},{"b":"2M01004175","c":"M01004175","n":"도그 (DUAL-2 히팅부R)","s":"DUAL2 / 듀얼플레이트용","t":"소모","k":"PLATE_MOTION"},{"b":"2M02017021","c":"M02017021","n":"신형퍼팅가이드 브라켓","s":"듀얼플레이트","t":"소모","k":"TEEUP_BALL"},{"b":"2M10420029","c":"M10420029","n":"볼회수장치스크류(사출)_R","s":"스크류 + 타이밍풀리(3차 개선품)","t":"소모","k":"TEEUP_BALL"},{"b":"2M10C30070","c":"M10C30070","n":"무선 터치 키보드","s":"로지텍 K400 Plus","t":"소모","k":"KIOSK_IOT"},{"b":"2M13120019","c":"M13120019","n":"조명 PCB ASSY-병렬형","s":"병렬형","t":"소모","k":"SENSOR_CAM"},{"b":"2M13A00010","c":"M13A00010","n":"캘지그기","s":"캘지그기(VISION 용)","t":"소모","k":"SENSOR_CAM"},{"b":"2M13A00020","c":"M13A00020","n":"통합 지그기","s":"통합 지그기","t":"소모","k":"SENSOR_CAM"},{"b":"2M13A20210","c":"M13A20210","n":"조명 PCB ASSY-High Power LED","s":"High Power LED","t":"소모","k":"SENSOR_CAM"},{"b":"2M15C20280","c":"M15C20280","n":"DVI to HDMI 케이블","s":"DVI to HDMI 케이블","t":"소모","k":"CABLE_POWER"},{"b":"2M20D20020","c":"M20D20020","n":"FUSE","s":"GDR 오토티업_일체형","t":"소모","k":"TEEUP_BALL"},{"b":"2M23001235","c":"M23001235","n":"23.6\" 터치모니터 USB케이블","s":"23.6\" 터치모니터 USB전원케이블","t":"소모","k":"KIOSK_IOT"},{"b":"2M25002054","c":"M25002054","n":"USB 3.0 4포트 확장 카드","s":"NEXT-305NEC EX","t":"소모","k":"PC_MAIN"},{"b":"2M25002055","c":"M25002055","n":"유전원 USB허브","s":"IpTIME 5포트 USB허브","t":"소모","k":"CABLE_POWER"},{"b":"2S03000068","c":"S03000068","n":"GDR 나스모 카메라 정면렌즈 (USB 2.0)","s":"GDR 나스모 카메라 정면렌즈 (USB 2.0)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001349","c":"S03001349","n":"모터/감속기(Side)_24V_80W_60각 30:1_모션플레이트","s":"모터/감속기(Side)_24V_80W_60각 30:1_모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001350","c":"S03001350","n":"엑츄에이터 히팅_모션플레이트","s":"엑츄에이터 히팅_모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001351","c":"S03001351","n":"엑츄에이터 타석_모션플레이트","s":"엑츄에이터 타석_모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001352","c":"S03001352","n":"모터/감속기(Center)_24V_80W_60각 30:1_모션플레이트","s":"모터/감속기(Center)_24V_80W_60각 30:1_모션플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001411","c":"S03001411","n":"[개선상품]무선 IOT_룸중계기","s":"[개선상품]무선 IOT_룸중계기","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001413","c":"S03001413","n":"[개선상품]무선 IOT_전등스위치","s":"[개선상품]무선 IOT_전등스위치","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001414","c":"S03001414","n":"[개선상품]무선 IOT_자석플레이트","s":"[개선상품]무선 IOT_자석플레이트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001536","c":"S03001536","n":"NX_POWER CWT 850 GOLD","s":"NX_POWER CWT 850 GOLD","t":"소모","k":"PC_MAIN"},{"b":"2S03001537","c":"S03001537","n":"NX_쿨러 L-125C-M4 타워형","s":"NX_쿨러 L-125C-M4 타워형","t":"소모","k":"PC_MAIN"},{"b":"2S03001538","c":"S03001538","n":"NX_RAM DDR5 16G","s":"NX_RAM DDR5 16G","t":"소모","k":"PC_MAIN"},{"b":"2S03001539","c":"S03001539","n":"NX_마이크","s":"NX_마이크","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001542","c":"S03001542","n":"NX_나스모카메라","s":"NX_나스모카메라","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001552","c":"S03001552","n":"NX_광케이블(15M)","s":"NX_광케이블(15M)","t":"소모","k":"CABLE_POWER"},{"b":"2S03001559","c":"S03001559","n":"NX_키패드 연결 케이블","s":"NX_키패드 연결 케이블","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001594","c":"S03001594","n":"NX_FAN ASS'Y","s":"NX_FAN ASS'Y","t":"소모","k":"PC_MAIN"},{"b":"2S03001621","c":"S03001621","n":"프로젝터 방진 브라켓_140-215MM","s":"프로젝터 방진 브라켓_140-215MM","t":"소모","k":"PROJECTOR"},{"b":"2S03001622","c":"S03001622","n":"프로젝터 방진 브라켓_100-140MM","s":"프로젝터 방진 브라켓_100-140MM","t":"소모","k":"PROJECTOR"},{"b":"2S03001623","c":"S03001623","n":"GS본체 전원스위치_볼텍스","s":"GS본체 전원스위치_볼텍스","t":"소모","k":"PC_MAIN"},{"b":"2S03001624","c":"S03001624","n":"VISION ECO센서 카메라 본체_소니(AS소모)","s":"VISION ECO센서 카메라 본체_소니(AS소모)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001638","c":"S03001638","n":"엑츄에이터 연장젠더 케이블","s":"엑츄에이터 연장젠더 케이블","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001652","c":"S03001652","n":"비전리뉴얼 스피커","s":"비전리뉴얼 스피커","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001661","c":"S03001661","n":"비전리뉴얼 퍼팅가이드","s":"비전리뉴얼 퍼팅가이드","t":"소모","k":"TEEUP_BALL"},{"b":"2S03001680","c":"S03001680","n":"SSD(500GB)_MICRON MX500_AS소모용","s":"SSD(500GB)_MICRON MX500_AS소모용","t":"소모","k":"PC_MAIN"},{"b":"2S03001681","c":"S03001681","n":"VGA 1050TI 4G(DUAL)_AS소모용","s":"VGA 1050TI 4G(DUAL)_AS소모용","t":"소모","k":"PC_MAIN"},{"b":"2S03001691","c":"S03001691","n":"USB HUB 4POT(VL817칩셋)","s":"USB HUB 4POT(VL817칩셋)","t":"소모","k":"CABLE_POWER"},{"b":"2S03001696","c":"S03001696","n":"모션플레이트 슈 블록","s":"모션플레이트 슈 블록","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001716","c":"S03001716","n":"NX_나스모카메라_IP타입_R","s":"NX_나스모카메라_IP타입_R","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001737","c":"S03001737","n":"투비전 키패드 ROUND CONTACT SILICON","s":"투비전 키패드 ROUND CONTACT SILICON","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001746","c":"S03001746","n":"모션플레이트 상판 A(한손형)","s":"모션플레이트 상판 A(한손형)","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001747","c":"S03001747","n":"모션플레이트 상판 B(한손형)","s":"모션플레이트 상판 B(한손형)","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001748","c":"S03001748","n":"모션플레이트 상판 A(양손형)","s":"모션플레이트 상판 A(양손형)","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001749","c":"S03001749","n":"모션플레이트 상판 B(양손형)","s":"모션플레이트 상판 B(양손형)","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001753","c":"S03001753","n":"신형 퍼팅가이드 브라켓(23년개선)","s":"신형 퍼팅가이드 브라켓(23년개선)","t":"소모","k":"TEEUP_BALL"},{"b":"2S03001764","c":"S03001764","n":"NX_나스모카메라_IP타입_L","s":"NX_나스모카메라_IP타입_L","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001776","c":"S03001776","n":"NX_키오스크_쿨링팬(120mm)","s":"NX_키오스크_쿨링팬(120mm)","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001777","c":"S03001777","n":"NX_나스모카메라_연결케이블_IP타입_R","s":"NX_나스모카메라_연결케이블_IP타입_R","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001778","c":"S03001778","n":"NX_나스모카메라_연결케이블_IP타입_L","s":"NX_나스모카메라_연결케이블_IP타입_L","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001779","c":"S03001779","n":"NX_나스모카메라_마이크 연결케이블","s":"NX_나스모카메라_마이크 연결케이블","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001780","c":"S03001780","n":"NX_나스모카메라_아답터","s":"NX_나스모카메라_아답터","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001781","c":"S03001781","n":"모션플레이트 로드앤드블럭","s":"모션플레이트 로드앤드블럭","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001886","c":"S03001886","n":"듀얼플레이트 스페이서 세트","s":"듀얼플레이트 스페이서 세트","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001893","c":"S03001893","n":"GDR 나스모 카메라 측면케이블 4.6M (USB 2.0)","s":"GDR 나스모 카메라 측면케이블 4.6M (USB 2.0)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03001917","c":"S03001917","n":"NX 카드리더기(AGT)_AS소모용","s":"NX 카드리더기(AGT)_AS소모용","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001918","c":"S03001918","n":"NX 카드리더기(AGT)_아답터(5V)_AS소모용","s":"NX 카드리더기(AGT)_아답터(5V)_AS소모용","t":"소모","k":"KIOSK_IOT"},{"b":"2S03001919","c":"S03001919","n":"그래픽카드 보조 전원 케이블","s":"그래픽카드 보조 전원 케이블","t":"소모","k":"PC_MAIN"},{"b":"2S03001926","c":"S03001926","n":"모션SPC BLDC DRIVE PCB","s":"모션SPC BLDC DRIVE PCB","t":"소모","k":"PLATE_MOTION"},{"b":"2S03001929","c":"S03001929","n":"퍼팅가이드 파손방지 브라켓","s":"퍼팅가이드 파손방지 브라켓","t":"소모","k":"TEEUP_BALL"},{"b":"2S03001993","c":"S03001993","n":"LAN CABLE 2M (ITG)","s":"LAN CABLE 2M (ITG)","t":"소모","k":"CABLE_POWER"},{"b":"2S03001994","c":"S03001994","n":"LAN CABLE 10M (ITG)","s":"LAN CABLE 10M (ITG)","t":"소모","k":"CABLE_POWER"},{"b":"2S03002015","c":"S03002015","n":"NX 시리얼카드 2PORT","s":"NX 시리얼카드 2PORT","t":"소모","k":"PC_MAIN"},{"b":"2S03002056","c":"S03002056","n":"로테이터 애드온 케이스","s":"로테이터 애드온 케이스","t":"소모","k":"TEEUP_BALL"},{"b":"2S03002136","c":"S03002136","n":"NXP_AP 전원케이블(4PIN, 2M)","s":"NXP_AP 전원케이블(4PIN, 2M)","t":"소모","k":"CABLE_POWER"},{"b":"2S03002138","c":"S03002138","n":"NXP_RS카메라 I/O전원케이블(2M)","s":"NXP_RS카메라 I/O전원케이블(2M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002140","c":"S03002140","n":"NXP_RT조명 전원케이블(6PIN, 10M)","s":"NXP_RT조명 전원케이블(6PIN, 10M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002141","c":"S03002141","n":"NXP_RT LED조명 전원케이블(6PIN, 2M)","s":"NXP_RT LED조명 전원케이블(6PIN, 2M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002144","c":"S03002144","n":"NXP_RT카메라 I/O전원케이블(2M)","s":"NXP_RT카메라 I/O전원케이블(2M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002145","c":"S03002145","n":"NXP_스핀센서 I/O전원케이블(2M)","s":"NXP_스핀센서 I/O전원케이블(2M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002152","c":"S03002152","n":"NXP_스핀센서 카메라 렌즈","s":"NXP_스핀센서 카메라 렌즈","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002248","c":"S03002248","n":"NXP_스핀센서 페라이트 코어","s":"NXP_스핀센서 페라이트 코어","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002277","c":"S03002277","n":"NXP_LT조명 전원케이블(6PIN, 15M)","s":"NXP_LT조명 전원케이블(6PIN, 15M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002279","c":"S03002279","n":"NXP_LT카메라 I/O전원케이블(15M)","s":"NXP_LT카메라 I/O전원케이블(15M)","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002281","c":"S03002281","n":"NXP_조명 안전고리","s":"NXP_조명 안전고리","t":"소모","k":"SENSOR_CAM"},{"b":"2S03002295","c":"S03002295","n":"NXP_AP 스위치HUB 전원케이블(PC, 20CM)","s":"NXP_AP 스위치HUB 전원케이블(PC, 20CM)","t":"소모","k":"PC_MAIN"},{"b":"2S03002296","c":"S03002296","n":"NXP_AP 스위치HUB 전원케이블(우타AP, 20CM)","s":"NXP_AP 스위치HUB 전원케이블(우타AP, 20CM)","t":"소모","k":"KIOSK_IOT"},{"b":"2S03002297","c":"S03002297","n":"NXP_AP 스위치HUB 연장 케이블 10M","s":"NXP_AP 스위치HUB 연장 케이블 10M","t":"소모","k":"KIOSK_IOT"},{"b":"2S03002298","c":"S03002298","n":"NXP_AP 스위치HUB 본체","s":"NXP_AP 스위치HUB 본체","t":"소모","k":"PC_MAIN"},{"b":"2S03002299","c":"S03002299","n":"NXP_AP 스위치HUB 케이블 브라켓","s":"NXP_AP 스위치HUB 케이블 브라켓","t":"소모","k":"KIOSK_IOT"},{"b":"2S03002326","c":"S03002326","n":"NXP_AP 쿨러 ASS'Y","s":"NXP_AP 쿨러 ASS'Y","t":"소모","k":"PC_MAIN"}];
+
+  // 현장 장비군별 맞춤 목적 · 증상 · 해결방법 분류 규칙
+  const CATEGORY_RULES = {
+    SENSOR_CAM: {
+      label: "센서/카메라/조명",
+      purposes: ["A/S 수리", "정기 점검", "신규/리뉴얼 설치", "유상 교체"],
+      symptoms: ["볼/클럽 미인식", "카메라 연결 끊김", "스핀/구질 오차", "IR 조명 불량", "렌즈 오염/초점 불량"],
+      actions: ["단품 교체 및 캘리브레이션", "케이블/전원 재결합", "센서 펌웨어 및 보정", "렌즈/조명 클리닝"]
+    },
+    PROJECTOR: {
+      label: "프로젝터/영상",
+      purposes: ["A/S 수리", "정기 점검", "신규 설치", "유상 교체"],
+      symptoms: ["화면 출력 불가", "색감 이상/변색", "초점/화면비율 틀어짐", "과열 전원 차단", "신호 노이즈/깜빡임"],
+      actions: ["프로젝터 단품 교체", "HDMI/리피터/케이블 교체", "화면 비율 및 키스톤 재조정", "방진 필터/광학부 클리닝"]
+    },
+    PLATE_MOTION: {
+      label: "스윙/모션플레이트",
+      purposes: ["A/S 수리", "정기 점검", "유상 교체", "신규 설치"],
+      symptoms: ["경사 구동 불가", "원점/수평 오차", "구동 중 소음/진동", "SPC 컨트롤러 오류", "액추에이터/모터 불량"],
+      actions: ["구동부 부품 교체", "SPC 컨트롤러 교체", "원점 센서 및 수평 재보정", "배선/커넥터 재결합"]
+    },
+    TEEUP_BALL: {
+      label: "오토티업/볼회수기",
+      purposes: ["A/S 수리", "정기 점검", "유상 교체", "신규 설치"],
+      symptoms: ["볼 공급/티업 불량", "볼 회수기 걸림/정지", "티 높이 오작동", "감지 센서 인식 오류", "모터/벨트 마모"],
+      actions: ["티업/회수부 단품 교체", "모터/벨트/스크류 교체", "이물질 제거 및 레일 정비", "센서 위치 및 티 높이 조정"]
+    },
+    PC_MAIN: {
+      label: "PC본체/부품",
+      purposes: ["A/S 수리", "정기 점검", "신규/리뉴얼 설치", "유상 교체"],
+      symptoms: ["부팅 불가/전원 불량", "게임 중 튕김/프리징", "그래픽 출력 오류", "SSD/저장장치 인식 불가", "과열 및 팬 소음"],
+      actions: ["부품 단품 교체", "본체 ASS'Y 교체", "시스템 복구 및 드라이버 재설치", "내부 먼지 제거 및 접촉부 재장착"]
+    },
+    KIOSK_IOT: {
+      label: "키오스크/터치/IOT",
+      purposes: ["A/S 수리", "정기 점검", "신규 설치", "유상 교체"],
+      symptoms: ["터치 오작동/화면 불량", "키패드 버튼 입력 불가", "IOT 제어/통신 끊김", "카드리더기 인식 불가", "음향/스피커 출력 불량"],
+      actions: ["단품 교체 및 동작 확인", "통신/전원 케이블 재결합", "중계기 리셋 및 페어링 재설정", "터치 좌표 재보정"]
+    },
+    CABLE_POWER: {
+      label: "케이블/전원/젠더",
+      purposes: ["A/S 수리", "신규 설치", "예방 정비", "유상 교체"],
+      symptoms: ["전원 인가 불가", "신호 단선/접촉 불량", "허브/젠더 인식 오류", "케이블 단선/피복 손상"],
+      actions: ["케이블/아답터 신규 교체", "단자 재결합 및 배선 정리", "포트 변경 후 정상화 확인"]
+    }
+  };
+
+  let state = {
+    material: null,
+    qty: 1,
+    category: "SENSOR_CAM",
+    purpose: "",
+    symptom: "",
+    action: "",
+    style: "report" // 'report' | 'natural'
+  };
+
+  let html5QrCode = null;
+  let isScanning = false;
+
+  window.onload = () => {
+    document.getElementById("dbCountBadge").innerText = `(등록자재 ${INVENTORY_DB.length}건)`;
+    renderCategoryTabs();
+    renderChips(state.category);
+  };
+
+  // 한글 받침(종성) 판별하여 자연스러운 조사 반환
+  function getJosa(word, josaWithBatchim, josaWithoutBatchim) {
+    if (!word) return josaWithoutBatchim;
+    // 괄호나 영문/숫자 제거 후 마지막 한글 음절 추출
+    const clean = word.replace(/\([^)]*\)/g, "").trim();
+    const lastChar = clean.charAt(clean.length - 1);
+    const code = lastChar.charCodeAt(0);
+    if (code >= 0xAC00 && code <= 0xD7A3) {
+      const hasBatchim = (code - 0xAC00) % 28 !== 0;
+      return hasBatchim ? josaWithBatchim : josaWithoutBatchim;
+    }
+    // 숫자 끝자리 받침 판별 (0,1,3,6,7,8 받침 있음)
+    if (/[013678]$/.test(clean)) return josaWithBatchim;
+    return josaWithoutBatchim;
+  }
+
+  // 전체 초기화
+  function resetAll() {
+    state.material = null;
+    state.qty = 1;
+    state.purpose = "";
+    state.symptom = "";
+    state.action = "";
+    document.getElementById("barcodeInput").value = "";
+    document.getElementById("searchResults").style.display = "none";
+    document.getElementById("matName").innerText = "자재를 스캔하거나 검색하세요";
+    document.getElementById("matMeta").innerText = "바코드: - | 품목코드: -";
+    document.getElementById("materialCard").classList.remove("active");
+    document.getElementById("qtyVal").innerText = "1";
+    document.getElementById("resultSentence").value = "";
+    renderChips(state.category);
+    showToast("🔄 입력 내용이 초기화되었습니다.");
+  }
+
+  // 실시간 검색 입력 처리
+  function onSearchInput() {
+    const q = document.getElementById("barcodeInput").value.trim().toLowerCase();
+    const resBox = document.getElementById("searchResults");
+    if (!q) {
+      resBox.style.display = "none";
+      return;
+    }
+
+    // 바코드 정확 일치 시 즉시 선택
+    const exactBarcode = INVENTORY_DB.find(item => item.b.toLowerCase() === q);
+    if (exactBarcode) {
+      selectMaterial(exactBarcode);
+      resBox.style.display = "none";
+      return;
+    }
+
+    // 바코드, 품목코드, 품명, 규격 부분 검색 (최대 25개)
+    const matches = INVENTORY_DB.filter(item =>
+      item.b.toLowerCase().includes(q) ||
+      item.c.toLowerCase().includes(q) ||
+      item.n.toLowerCase().includes(q) ||
+      item.s.toLowerCase().includes(q)
+    ).slice(0, 25);
+
+    if (matches.length === 0) {
+      resBox.innerHTML = `<div class="search-item" style="color:var(--sub);">일치하는 등록 자재가 없습니다. [조회]를 누르면 미등록 자재로 적용됩니다.</div>`;
+      resBox.style.display = "block";
+      return;
+    }
+
+    resBox.innerHTML = matches.map((m, idx) => `
+      <div class="search-item" onclick='selectMaterialByBarcode("${m.b}")'>
+        <div class="search-item-title">${m.n}</div>
+        <div class="search-item-sub">[${m.t}] 바코드: ${m.b} | 코드: ${m.c} | ${m.s}</div>
+      </div>
+    `).join("");
+    resBox.style.display = "block";
+  }
+
+  function selectMaterialByBarcode(barcode) {
+    const item = INVENTORY_DB.find(m => m.b === barcode);
+    if (item) {
+      selectMaterial(item);
+      document.getElementById("searchResults").style.display = "none";
+    }
+  }
+
+  // 조회 버튼 또는 엔터 입력
+  function lookupMaterial() {
+    const q = document.getElementById("barcodeInput").value.trim();
+    if (!q) return showToast("바코드 번호 또는 품명을 입력하세요.");
+
+    const exact = INVENTORY_DB.find(m => m.b.toLowerCase() === q.toLowerCase() || m.c.toLowerCase() === q.toLowerCase());
+    if (exact) {
+      selectMaterial(exact);
+      document.getElementById("searchResults").style.display = "none";
+      return;
+    }
+
+    const partial = INVENTORY_DB.find(m => m.n.toLowerCase().includes(q.toLowerCase()));
+    if (partial) {
+      selectMaterial(partial);
+      document.getElementById("searchResults").style.display = "none";
+      return;
+    }
+
+    // 미등록 바코드 수동 처리
+    selectMaterial({
+      b: q,
+      c: "미등록",
+      n: `미등록자재(${q})`,
+      s: "-",
+      t: "기타",
+      k: state.category
+    });
+    document.getElementById("searchResults").style.display = "none";
+  }
+
+  // 자재 선택 적용
+  function selectMaterial(item) {
+    state.material = item;
+    state.category = item.k || "SENSOR_CAM";
+    document.getElementById("barcodeInput").value = item.b;
+    document.getElementById("matName").innerText = item.n;
+
+    const badgeClass = item.t === "대체" ? "type-sub" : "type-con";
+    document.getElementById("matMeta").innerHTML =
+      `<span class="type-badge ${badgeClass}">${item.t}</span>바코드: ${item.b} | 코드: ${item.c}<br>규격: ${item.s}`;
+    document.getElementById("materialCard").classList.add("active");
+
+    renderCategoryTabs();
+    renderChips(state.category);
+    updateSentence();
+  }
+
+  // 수량 변경
+  function changeQty(delta) {
+    state.qty = Math.max(1, state.qty + delta);
+    document.getElementById("qtyVal").innerText = state.qty;
+    updateSentence();
+  }
+
+  // 상단 분류 탭 렌더링 (필요 시 다른 분류 버튼으로도 전환 가능)
+  function renderCategoryTabs() {
+    const container = document.getElementById("catTabs");
+    container.innerHTML = "";
+    Object.keys(CATEGORY_RULES).forEach(key => {
+      const tab = document.createElement("div");
+      tab.className = "cat-tab" + (state.category === key ? " active" : "");
+      tab.innerText = CATEGORY_RULES[key].label;
+      tab.onclick = () => {
+        state.category = key;
+        renderCategoryTabs();
+        renderChips(key);
+        updateSentence();
+      };
+      container.appendChild(tab);
+    });
+  }
+
+  // 칩 버튼 렌더링
+  function renderChips(categoryKey) {
+    const rules = CATEGORY_RULES[categoryKey] || CATEGORY_RULES.SENSOR_CAM;
+    state.purpose = "";
+    state.symptom = "";
+    state.action = "";
+
+    createChipButtons("purposeChips", rules.purposes, "purpose");
+    createChipButtons("symptomChips", rules.symptoms, "symptom");
+    createChipButtons("actionChips", rules.actions, "action");
+  }
+
+  function createChipButtons(containerId, items, stateKey) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+    items.forEach(item => {
+      const btn = document.createElement("div");
+      btn.className = "chip";
+      btn.innerText = item;
+      btn.onclick = () => {
+        if (btn.classList.contains("selected")) {
+          btn.classList.remove("selected");
+          state[stateKey] = "";
+        } else {
+          Array.from(container.children).forEach(c => c.classList.remove("selected"));
+          btn.classList.add("selected");
+          state[stateKey] = item;
+        }
+        updateSentence();
+      };
+      container.appendChild(btn);
+    });
+  }
+
+  // 문장 스타일 전환
+  function setSentenceStyle(style) {
+    state.style = style;
+    document.getElementById("styleReport").classList.toggle("active", style === "report");
+    document.getElementById("styleNatural").classList.toggle("active", style === "natural");
+    updateSentence();
+  }
+
+  // 자연스러운 조치 문장 자동 생성 엔진
+  function updateSentence() {
+    const m = state.material;
+    const purp = state.purpose;
+    const symp = state.symptom;
+    const act = state.action;
+    const qty = state.qty;
+
+    if (!m && !purp && !symp && !act) {
+      document.getElementById("resultSentence").value = "";
+      return;
+    }
+
+    const matName = m ? m.n : "해당 자재";
+    const matCodeInfo = m ? `${m.n}(${m.c}/${m.b}) ${qty}EA` : `[자재 미선택]`;
+    const isReplace = act.includes("교체");
+
+    let sentence = "";
+
+    if (state.style === "report") {
+      // [보고체] 간결하고 명확한 현장 보고 스타일
+      const pPart = purp ? `[${purp}] ` : "";
+      const sPart = symp ? `${symp} 증상 확인되어 ` : "";
+      if (act) {
+        sentence = `${pPart}${sPart}${matCodeInfo} ${act} 조치 완료.`;
+      } else {
+        sentence = `${pPart}${sPart}${matCodeInfo} 점검 진행.`;
+      }
+    } else {
+      // [서술형] 조사 자동 결합 및 자연스러운 문장 구조
+      const josaEul = getJosa(matName, "을", "를");
+      const josaUi = "의";
+      const pPrefix = purp ? `${purp} 건으로 방문하여 ` : "";
+
+      if (symp && act) {
+        if (isReplace) {
+          sentence = `${pPrefix}${matName}${josaUi} ${symp} 증상을 확인하고, ${matCodeInfo}${josaEul} 사용하여 ${act} 후 정상 작동을 확인했습니다.`;
+        } else {
+          sentence = `${pPrefix}${matName}(${m ? m.b : "-"})${josaUi} ${symp} 증상이 확인되어 ${act} 작업을 진행하고 정상화했습니다.`;
+        }
+      } else if (symp) {
+        sentence = `${pPrefix}${matName}(${m ? m.b : "-"})${josaUi} ${symp} 증상을 확인하여 상세 점검을 진행했습니다.`;
+      } else if (act) {
+        sentence = `${pPrefix}${matCodeInfo}에 대해 ${act} 작업을 완료했습니다.`;
+      } else {
+        sentence = `${pPrefix}${matCodeInfo} 상태 점검을 진행했습니다.`;
+      }
+    }
+
+    document.getElementById("resultSentence").value = sentence;
+  }
+
+  // 클립보드 복사
+  function copySentence() {
+    const textarea = document.getElementById("resultSentence");
+    const text = textarea.value.trim();
+    if (!text) return showToast("복사할 문장이 없습니다.");
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast("✅ 조치 문장이 복사되었습니다!");
+      });
+    } else {
+      textarea.select();
+      document.execCommand("copy");
+      showToast("✅ 조치 문장이 복사되었습니다!");
+    }
+  }
+
+  // 카메라 바코드 스캐너
+  function toggleScanner() {
+    const readerEl = document.getElementById("reader");
+    if (isScanning) {
+      html5QrCode.stop().then(() => {
+        readerEl.style.display = "none";
+        isScanning = false;
+      });
+      return;
+    }
+
+    readerEl.style.display = "block";
+    html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 260, height: 110 } },
+      (decodedText) => {
+        document.getElementById("barcodeInput").value = decodedText;
+        lookupMaterial();
+        showToast(`📷 바코드 인식 완료: ${decodedText}`);
+        toggleScanner();
+      },
+      () => {}
+    ).then(() => {
+      isScanning = true;
+    }).catch(() => {
+      alert("카메라 권한이 없거나 HTTPS 환경이 아닙니다.\n검색창에 바코드나 품명을 입력해 주세요.");
+      readerEl.style.display = "none";
+    });
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.innerText = msg;
+    t.style.display = "block";
+    setTimeout(() => { t.style.display = "none"; }, 2000);
+  }
+</script>
+</body>
+</html>
